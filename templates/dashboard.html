@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div>
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-subtitle">Overview of historical e-commerce retail sales, demand trends, and restocking alerts.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('upload_dataset') }}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-cloud-arrow-up me-1"></i> Upload CSV
+    </a>
+    <a href="{{ url_for('forecasting') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-activity me-1"></i> Forecast Demand
+    </a>
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-blue">
+      <div class="kpi-label">Total Products</div>
+      <div class="kpi-value">{{ kpis.total_products }}</div>
+      <div class="kpi-note">Tracked across {{ kpis.num_weeks }} weeks</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-green">
+      <div class="kpi-label">Total Sales</div>
+      <div class="kpi-value">${{ "{:,.2f}".format(kpis.total_sales) }}</div>
+      <div class="kpi-note">{{ "{:,}".format(kpis.total_units) }} total units sold</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-blue">
+      <div class="kpi-label">Avg Weekly Sales</div>
+      <div class="kpi-value">${{ "{:,.2f}".format(kpis.avg_weekly_sales) }}</div>
+      <div class="kpi-note">{{ report.date_min }} to {{ report.date_max }}</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card {% if kpis.restock_needed > 0 %}kpi-accent-red{% else %}kpi-accent-green{% endif %}">
+      <div class="kpi-label">Restock Needed</div>
+      <div class="kpi-value">{{ kpis.restock_needed }}</div>
+      <div class="kpi-note">
+        <a href="{{ url_for('inventory_insights') }}" class="text-decoration-none">View inventory insights &rarr;</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Main Trend Chart -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="content-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Weekly Sales Trend</h2>
+          <small class="text-muted">Total revenue per week across all products</small>
+        </div>
+        <span class="badge badge-soft-blue">{{ kpis.num_weeks }} Weeks</span>
+      </div>
+      <div class="chart-container">
+        <canvas id="dashboardSalesChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Restock Alerts -->
+  <div class="col-lg-4">
+    <div class="content-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Restock Alerts</h2>
+        <span class="badge badge-soft-red">{{ kpis.restock_needed }} flagged</span>
+      </div>
+      {% if kpis.restock_alerts %}
+        <div class="list-group list-group-flush">
+          {% for item in kpis.restock_alerts %}
+            <div class="list-group-item px-0 py-2">
+              <div class="d-flex justify-content-between align-items-center">
+                <div>
+                  <div class="fw-semibold">{{ item.product_name }}</div>
+                  <small class="text-muted">{{ item.product_id }} &middot; Predicted: {{ item.predicted_wma }} units</small>
+                </div>
+                <span class="badge badge-soft-green">+{{ item.pct_change }}%</span>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="text-center text-muted py-4">
+          <i class="bi bi-check-circle text-success fs-3 d-block mb-2"></i>
+          All products are currently within normal demand ranges.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Top Products & Recent Forecasts -->
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="content-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Top Products by Revenue</h2>
+        <a href="{{ url_for('sales_analytics') }}" class="small text-decoration-none">Full Analytics &rarr;</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th class="text-end">Units Sold</th>
+              <th class="text-end">Avg Weekly</th>
+              <th class="text-end">Total Sales</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in kpis.top_products %}
+              <tr>
+                <td>
+                  <span class="fw-medium">{{ p.product_name }}</span>
+                  <div class="small text-muted">{{ p.product_id }}</div>
+                </td>
+                <td class="text-end">{{ "{:,}".format(p.total_qty) }}</td>
+                <td class="text-end">{{ p.avg_weekly_qty }} / wk</td>
+                <td class="text-end fw-semibold">${{ "{:,.2f}".format(p.total_sales) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="content-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Recently Saved Forecasts</h2>
+        <a href="{{ url_for('aws_status') }}" class="small text-decoration-none">Storage Status &rarr;</a>
+      </div>
+      {% if recent_forecasts %}
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Method</th>
+                <th class="text-end">Predicted</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for f in recent_forecasts %}
+                <tr>
+                  <td>
+                    <div class="fw-medium">{{ f.product_name }}</div>
+                    <small class="text-muted">{{ f.forecast_date }}</small>
+                  </td>
+                  <td><span class="badge badge-soft-blue">{{ f.forecast_method }}</span></td>
+                  <td class="text-end fw-semibold">{{ f.predicted_quantity }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="text-center text-muted py-4">
+          <i class="bi bi-cloud-plus fs-3 d-block mb-2 text-primary"></i>
+          No saved forecasts yet.<br>
+          <a href="{{ url_for('forecasting') }}" class="btn btn-outline-primary btn-sm mt-2">Generate &amp; Save Forecast</a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  renderLineTrendChart(
+    "dashboardSalesChart",
+    {{ kpis.weekly_chart.labels | tojson }},
+    {{ kpis.weekly_chart.sales | tojson }},
+    "Weekly Total Sales ($)",
+    true
+  );
+</script>
+{% endblock %}

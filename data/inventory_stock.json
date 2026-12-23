@@ -1,0 +1,58 @@
+{
+  "P001": {
+    "product_id": "P001",
+    "product_name": "Wireless Mouse",
+    "current_stock": 38,
+    "min_stock_level": 30,
+    "updated_at": "2026-12-21 06:31:05 UTC"
+  },
+  "P002": {
+    "product_id": "P002",
+    "product_name": "USB-C Hub",
+    "current_stock": 26,
+    "min_stock_level": 21,
+    "updated_at": "2026-12-21 06:31:05 UTC"
+  },
+  "P003": {
+    "product_id": "P003",
+    "product_name": "Mechanical Keyboard",
+    "current_stock": 18,
+    "min_stock_level": 15,
+    "updated_at": "2026-12-21 06:31:05 UTC"
+  },
+  "P004": {
+    "product_id": "P004",
+    "product_name": "Bluetooth Headphones",
+    "current_stock": 22,
+    "min_stock_level": 18,
+    "updated_at": "2026-12-21 06:31:05 UTC"
+  },
+  "P005": {
+    "product_id": "P005",
+    "product_name": "Laptop Stand",
+    "current_stock": 20,
+    "min_stock_level": 16,
+    "updated_at": "2026-12-21 06:31:05 UTC"
+  },
+  "P006": {
+    "product_id": "P006",
+    "product_name": "Webcam HD 1080p",
+    "current_stock": 14,
+    "min_stock_level": 11,
+    "updated_at": "2026-12-21 06:31:05 UTC"
+  },
+  "P007": {
+    "product_id": "P007",
+    "product_name": "Portable SSD 1TB",
+    "current_stock": 19,
+    "min_stock_level": 15,
+    "updated_at": "2026-12-21 06:31:05 UTC"
+  },
+  "P008": {
+    "product_id": "P008",
+    "product_name": "Desk LED Lamp",
+    "current_stock": 20,
+    "min_stock_level": 16,
+    "updated_at": "2026-12-21 06:31:05 UTC"
+  }
+}

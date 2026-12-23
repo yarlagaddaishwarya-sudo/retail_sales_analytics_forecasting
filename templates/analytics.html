@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Sales Analytics{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Sales Analytics</h1>
+  <p class="page-subtitle">Product-wise online retail sales breakdown, weekly trends, average demand, and descriptive statistics.</p>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div class="content-card h-100">
+      <h2 class="h6 fw-bold mb-1">Total Sales by Product ($)</h2>
+      <small class="text-muted d-block mb-3">Revenue contribution per product</small>
+      <div class="chart-container">
+        <canvas id="productSalesBarChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="content-card h-100">
+      <h2 class="h6 fw-bold mb-1">Weekly Units Sold Trend</h2>
+      <small class="text-muted d-block mb-3">Total quantity sold across all products each week</small>
+      <div class="chart-container">
+        <canvas id="weeklyUnitsLineChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Product Quantity Bar Chart -->
+<div class="content-card mb-4">
+  <h2 class="h6 fw-bold mb-1">Total Quantity Sold per Product (Units)</h2>
+  <small class="text-muted d-block mb-3">Helps compare unit demand volume across products regardless of price</small>
+  <div class="chart-container">
+    <canvas id="productUnitsBarChart"></canvas>
+  </div>
+</div>
+
+<!-- Product-wise Summary Table -->
+<div class="content-card mb-4">
+  <h2 class="h6 fw-bold mb-3">Product-Wise Sales &amp; Demand Summary</h2>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Product ID</th>
+          <th>Product Name</th>
+          <th class="text-end">Total Qty</th>
+          <th class="text-end">Avg Weekly Demand</th>
+          <th class="text-end">Min / Max Wk</th>
+          <th class="text-end">Std Dev</th>
+          <th class="text-end">Avg Price</th>
+          <th class="text-end">Total Sales</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in product_summary %}
+          <tr>
+            <td><span class="badge bg-light text-dark border">{{ p.product_id }}</span></td>
+            <td class="fw-medium">{{ p.product_name }}</td>
+            <td class="text-end">{{ "{:,}".format(p.total_qty) }}</td>
+            <td class="text-end fw-semibold text-primary">{{ p.avg_weekly_qty }} units/wk</td>
+            <td class="text-end">{{ p.min_weekly_qty }} / {{ p.max_weekly_qty }}</td>
+            <td class="text-end">{{ p.std_weekly_qty }}</td>
+            <td class="text-end">${{ "{:,.2f}".format(p.avg_unit_price) }}</td>
+            <td class="text-end fw-semibold">${{ "{:,.2f}".format(p.total_sales) }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Descriptive Statistics Table -->
+<div class="content-card">
+  <h2 class="h6 fw-bold mb-1">Basic Descriptive Statistics</h2>
+  <small class="text-muted d-block mb-3">Computed using Pandas across the cleaned dataset</small>
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered mb-0">
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th class="text-end">Count</th>
+          <th class="text-end">Mean</th>
+          <th class="text-end">Median</th>
+          <th class="text-end">Std Dev</th>
+          <th class="text-end">Min</th>
+          <th class="text-end">25%</th>
+          <th class="text-end">75%</th>
+          <th class="text-end">Max</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in descriptive_stats %}
+          <tr>
+            <td class="fw-medium">{{ s.metric }}</td>
+            <td class="text-end">{{ s.count }}</td>
+            <td class="text-end">{{ "{:,.2f}".format(s.mean) }}</td>
+            <td class="text-end">{{ "{:,.2f}".format(s.median) }}</td>
+            <td class="text-end">{{ "{:,.2f}".format(s.std) }}</td>
+            <td class="text-end">{{ "{:,.2f}".format(s.min) }}</td>
+            <td class="text-end">{{ "{:,.2f}".format(s.q25) }}</td>
+            <td class="text-end">{{ "{:,.2f}".format(s.q75) }}</td>
+            <td class="text-end">{{ "{:,.2f}".format(s.max) }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  renderBarChart(
+    "productSalesBarChart",
+    {{ product_chart.labels | tojson }},
+    {{ product_chart.sales | tojson }},
+    "Total Sales ($)",
+    "#2563eb",
+    true
+  );
+
+  renderLineTrendChart(
+    "weeklyUnitsLineChart",
+    {{ weekly_chart.labels | tojson }},
+    {{ weekly_chart.quantities | tojson }},
+    "Weekly Units Sold",
+    false
+  );
+
+  renderBarChart(
+    "productUnitsBarChart",
+    {{ product_chart.labels | tojson }},
+    {{ product_chart.quantities | tojson }},
+    "Total Quantity Sold",
+    "#10b981",
+    false
+  );
+</script>
+{% endblock %}

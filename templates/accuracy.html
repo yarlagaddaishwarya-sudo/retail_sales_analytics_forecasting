@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}Forecast Accuracy{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Forecast Accuracy</h1>
+  <p class="page-subtitle">Evaluate SMA and WMA forecasts against historical actual sales using MAE and MAPE.</p>
+</div>
+
+<!-- Controls -->
+<div class="content-card mb-4">
+  <form method="GET" action="{{ url_for('forecast_accuracy') }}" class="row g-3 align-items-end">
+    <div class="col-md-5">
+      <label for="product_id" class="form-label fw-medium">Select Product</label>
+      <select class="form-select" id="product_id" name="product_id">
+        {% for p in products %}
+          <option value="{{ p.product_id }}" {% if p.product_id == selected_product_id %}selected{% endif %}>
+            {{ p.product_id }} &mdash; {{ p.product_name }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label for="window" class="form-label fw-medium">Moving-Average Window</label>
+      <select class="form-select" id="window" name="window">
+        {% for w in window_options %}
+          <option value="{{ w }}" {% if w == window %}selected{% endif %}>{{ w }} weeks</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <button type="submit" class="btn btn-primary w-100">
+        <i class="bi bi-bullseye me-1"></i> Evaluate Accuracy
+      </button>
+    </div>
+  </form>
+</div>
+
+<!-- Metrics Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-md-6 col-xl-3">
+    <div class="kpi-card kpi-accent-blue">
+      <div class="kpi-label">SMA &mdash; MAE</div>
+      <div class="kpi-value">{{ result.metrics.sma_mae }} <span class="fs-6 fw-normal text-muted">units</span></div>
+      <div class="kpi-note">Avg error magnitude across {{ result.metrics.observations_evaluated }} weeks</div>
+    </div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="kpi-card kpi-accent-blue">
+      <div class="kpi-label">SMA &mdash; MAPE</div>
+      <div class="kpi-value">{{ result.metrics.sma_mape }}%</div>
+      <div class="kpi-note">
+        <span class="badge bg-{{ result.metrics.sma_rating.color }}-subtle text-{{ result.metrics.sma_rating.color }}">
+          {{ result.metrics.sma_rating.label }}
+        </span>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="kpi-card kpi-accent-green">
+      <div class="kpi-label">WMA &mdash; MAE</div>
+      <div class="kpi-value">{{ result.metrics.wma_mae }} <span class="fs-6 fw-normal text-muted">units</span></div>
+      <div class="kpi-note">Avg error magnitude across {{ result.metrics.observations_evaluated }} weeks</div>
+    </div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="kpi-card kpi-accent-green">
+      <div class="kpi-label">WMA &mdash; MAPE</div>
+      <div class="kpi-value">{{ result.metrics.wma_mape }}%</div>
+      <div class="kpi-note">
+        <span class="badge bg-{{ result.metrics.wma_rating.color }}-subtle text-{{ result.metrics.wma_rating.color }}">
+          {{ result.metrics.wma_rating.label }}
+        </span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Metric Explanations -->
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="content-card h-100">
+      <h2 class="h6 fw-bold mb-2"><i class="bi bi-info-circle text-primary me-1"></i> What is MAE (Mean Absolute Error)?</h2>
+      <p class="small text-muted mb-2">
+        <strong>MAE</strong> measures the average size of forecasting errors in <strong>units sold</strong>, without considering direction (positive/negative).
+        For example, an MAE of <strong>{{ result.metrics.wma_mae }}</strong> means predictions are off by about {{ result.metrics.wma_mae }} units per week on average. Lower is better.
+      </p>
+      <div class="formula-box">MAE = Average(|Actual &minus; Predicted|)</div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="content-card h-100">
+      <h2 class="h6 fw-bold mb-2"><i class="bi bi-info-circle text-success me-1"></i> What is MAPE (Mean Absolute Percentage Error)?</h2>
+      <p class="small text-muted mb-2">
+        <strong>MAPE</strong> expresses the average error as a <strong>percentage</strong> of actual sales, making it easy to compare accuracy across high-volume and low-volume products.
+        Under 10% is typically excellent; 10&ndash;20% is good. Lower is better.
+      </p>
+      <div class="formula-box">MAPE = Average(|Actual &minus; Predicted| / Actual) &times; 100%</div>
+    </div>
+  </div>
+</div>
+
+<!-- Comparison Chart -->
+<div class="content-card mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h2 class="h6 fw-bold mb-0">MAPE Comparison Across All Products (%)</h2>
+      <small class="text-muted">Lower bars indicate more accurate forecasts for a {{ result.effective_window }}-week window</small>
+    </div>
+    <span class="badge badge-soft-green">Winner for {{ selected_product_name }}: {{ result.metrics.better_method }}</span>
+  </div>
+  <div class="chart-container">
+    <canvas id="allProductsMapeChart"></canvas>
+  </div>
+</div>
+
+<!-- Week-by-Week Error Breakdown -->
+<div class="content-card mb-4">
+  <h2 class="h6 fw-bold mb-3">{{ selected_product_name }} &mdash; Detailed Error Breakdown</h2>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm mb-0">
+      <thead>
+        <tr>
+          <th>Week</th>
+          <th class="text-end">Actual</th>
+          <th class="text-end">SMA Pred</th>
+          <th class="text-end">SMA Abs Err</th>
+          <th class="text-end">SMA % Err</th>
+          <th class="text-end">WMA Pred</th>
+          <th class="text-end">WMA Abs Err</th>
+          <th class="text-end">WMA % Err</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in result.error_rows %}
+          <tr>
+            <td>{{ row.week_label }}</td>
+            <td class="text-end fw-medium">{{ row.actual }}</td>
+            <td class="text-end">{{ row.sma_predicted }}</td>
+            <td class="text-end">{{ row.sma_abs_error }}</td>
+            <td class="text-end">{{ row.sma_pct_error }}%</td>
+            <td class="text-end">{{ row.wma_predicted }}</td>
+            <td class="text-end">{{ row.wma_abs_error }}</td>
+            <td class="text-end">{{ row.wma_pct_error }}%</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- All Products Summary Table -->
+<div class="content-card">
+  <h2 class="h6 fw-bold mb-3">All Products Accuracy Summary ({{ window }}-Week Window)</h2>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm mb-0">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th class="text-end">SMA MAE</th>
+          <th class="text-end">SMA MAPE</th>
+          <th class="text-end">WMA MAE</th>
+          <th class="text-end">WMA MAPE</th>
+          <th class="text-center">Better Method</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in all_products_accuracy %}
+          <tr>
+            <td>
+              <a href="{{ url_for('forecast_accuracy', product_id=item.product_id, window=window) }}" class="text-decoration-none fw-medium">
+                {{ item.product_name }}
+              </a>
+              <span class="text-muted small">({{ item.product_id }})</span>
+            </td>
+            <td class="text-end">{{ item.sma_mae }}</td>
+            <td class="text-end">{{ item.sma_mape }}%</td>
+            <td class="text-end">{{ item.wma_mae }}</td>
+            <td class="text-end">{{ item.wma_mape }}%</td>
+            <td class="text-center">
+              <span class="badge {% if item.better_method == 'WMA' %}badge-soft-green{% else %}badge-soft-blue{% endif %}">
+                {{ item.better_method }}
+              </span>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  renderAccuracyBarChart(
+    "allProductsMapeChart",
+    {{ all_products_accuracy | map(attribute='product_name') | list | tojson }},
+    {{ all_products_accuracy | map(attribute='sma_mape') | list | tojson }},
+    {{ all_products_accuracy | map(attribute='wma_mape') | list | tojson }},
+    "MAPE (%)"
+  );
+</script>
+{% endblock %}

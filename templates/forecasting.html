@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Demand Forecasting{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Demand Forecasting</h1>
+  <p class="page-subtitle">Predict next week's e-commerce product demand using Simple Moving Average (SMA) and Weighted Moving Average (WMA).</p>
+</div>
+
+<!-- Controls -->
+<div class="content-card mb-4">
+  <form method="GET" action="{{ url_for('forecasting') }}" class="row g-3 align-items-end">
+    <div class="col-md-5">
+      <label for="product_id" class="form-label fw-medium">Select Product</label>
+      <select class="form-select" id="product_id" name="product_id">
+        {% for p in products %}
+          <option value="{{ p.product_id }}" {% if p.product_id == selected_product_id %}selected{% endif %}>
+            {{ p.product_id }} &mdash; {{ p.product_name }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label for="window" class="form-label fw-medium">Moving-Average Window (Weeks)</label>
+      <select class="form-select" id="window" name="window">
+        {% for w in window_options %}
+          <option value="{{ w }}" {% if w == window %}selected{% endif %}>
+            {{ w }} weeks (weights: {{ range(1, w + 1) | list | join(', ') }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <button type="submit" class="btn btn-primary w-100">
+        <i class="bi bi-calculator me-1"></i> Generate Forecast
+      </button>
+    </div>
+  </form>
+  {% if result.effective_window != result.requested_window %}
+    <div class="alert alert-info py-2 px-3 mt-3 mb-0 small">
+      Note: Window was automatically adjusted to <strong>{{ result.effective_window }} weeks</strong> based on available history ({{ result.weeks_count }} weeks).
+    </div>
+  {% endif %}
+</div>
+
+<!-- Forecast Result Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="kpi-card kpi-accent-blue">
+      <div class="kpi-label">SMA Next-Week Forecast</div>
+      <div class="kpi-value">{{ result.next_sma }} <span class="fs-6 fw-normal text-muted">units</span></div>
+      <div class="kpi-note mb-2">Week of {{ result.next_week_date }} ({{ result.effective_window }}-week equal average)</div>
+      <form method="POST" action="{{ url_for('save_forecast_route') }}">
+        <input type="hidden" name="product_id" value="{{ selected_product_id }}">
+        <input type="hidden" name="product_name" value="{{ selected_product_name }}">
+        <input type="hidden" name="forecast_date" value="{{ result.next_week_date }}">
+        <input type="hidden" name="forecast_method" value="SMA">
+        <input type="hidden" name="window" value="{{ result.effective_window }}">
+        <input type="hidden" name="predicted_quantity" value="{{ result.next_sma }}">
+        <button type="submit" class="btn btn-outline-primary btn-sm w-100">
+          <i class="bi bi-cloud-upload me-1"></i> Save SMA Forecast
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="kpi-card kpi-accent-green">
+      <div class="kpi-label">WMA Next-Week Forecast</div>
+      <div class="kpi-value">{{ result.next_wma }} <span class="fs-6 fw-normal text-muted">units</span></div>
+      <div class="kpi-note mb-2">Week of {{ result.next_week_date }} (weights: {{ result.weights | join(', ') }})</div>
+      <form method="POST" action="{{ url_for('save_forecast_route') }}">
+        <input type="hidden" name="product_id" value="{{ selected_product_id }}">
+        <input type="hidden" name="product_name" value="{{ selected_product_name }}">
+        <input type="hidden" name="forecast_date" value="{{ result.next_week_date }}">
+        <input type="hidden" name="forecast_method" value="WMA">
+        <input type="hidden" name="window" value="{{ result.effective_window }}">
+        <input type="hidden" name="predicted_quantity" value="{{ result.next_wma }}">
+        <button type="submit" class="btn btn-success btn-sm w-100">
+          <i class="bi bi-cloud-upload me-1"></i> Save WMA Forecast
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="kpi-card kpi-accent-amber">
+      <div class="kpi-label">Context &amp; Accuracy</div>
+      <div class="small mb-1"><strong>Historical Avg:</strong> {{ result.historical_avg }} units/wk</div>
+      <div class="small mb-1"><strong>Last Actual Week:</strong> {{ result.last_week_actual }} units</div>
+      <div class="small mb-2"><strong>Best Method Here:</strong> <span class="badge badge-soft-green">{{ result.metrics.better_method }}</span></div>
+      <a href="{{ url_for('forecast_accuracy', product_id=selected_product_id, window=result.effective_window) }}" class="btn btn-outline-secondary btn-sm w-100">
+        View MAE &amp; MAPE Breakdown &rarr;
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Chart -->
+<div class="content-card mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h2 class="h6 fw-bold mb-0">{{ selected_product_name }} &mdash; Actual vs Moving-Average Predictions</h2>
+      <small class="text-muted">Dashed blue = SMA, Solid green = WMA, Slate = Actual weekly sales</small>
+    </div>
+    <span class="badge badge-soft-blue">Window: {{ result.effective_window }} Weeks</span>
+  </div>
+  <div class="chart-container-lg">
+    <canvas id="forecastLineChart"></canvas>
+  </div>
+</div>
+
+<!-- Explainable Formulas -->
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="content-card h-100">
+      <h3 class="h6 fw-bold text-primary mb-2">How SMA Was Calculated</h3>
+      <p class="small text-muted mb-2">Simple Moving Average gives equal weight to each of the last {{ result.effective_window }} weeks.</p>
+      <div class="formula-box">{{ result.sma_formula }}</div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="content-card h-100">
+      <h3 class="h6 fw-bold text-success mb-2">How WMA Was Calculated</h3>
+      <p class="small text-muted mb-2">Weighted Moving Average gives higher weights ({{ result.weights | join(', ') }}) to more recent weeks so it reacts faster to trends.</p>
+      <div class="formula-box">{{ result.wma_formula }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Actual vs Predicted Table -->
+<div class="content-card">
+  <h2 class="h6 fw-bold mb-3">Week-by-Week Actual &amp; Predicted Demand</h2>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm mb-0">
+      <thead>
+        <tr>
+          <th>Week</th>
+          <th class="text-end">Actual Units</th>
+          <th class="text-end">SMA Predicted</th>
+          <th class="text-end">WMA Predicted</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in result.history_rows %}
+          <tr>
+            <td>{{ row.week_label }} <span class="text-muted small">({{ row.week_date }})</span></td>
+            <td class="text-end fw-medium">{{ row.actual }}</td>
+            <td class="text-end">{% if row.sma is not none %}{{ row.sma }}{% else %}<span class="text-muted">&mdash;</span>{% endif %}</td>
+            <td class="text-end">{% if row.wma is not none %}{{ row.wma }}{% else %}<span class="text-muted">&mdash;</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        <tr class="table-primary">
+          <td class="fw-bold">{{ result.next_week_label }} <span class="small fw-normal">({{ result.next_week_date }})</span></td>
+          <td class="text-end text-muted">Pending</td>
+          <td class="text-end fw-bold text-primary">{{ result.next_sma }}</td>
+          <td class="text-end fw-bold text-success">{{ result.next_wma }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  renderForecastComparisonChart(
+    "forecastLineChart",
+    {{ result.chart.labels | tojson }},
+    {{ result.chart.actual | tojson }},
+    {{ result.chart.sma | tojson }},
+    {{ result.chart.wma | tojson }}
+  );
+</script>
+{% endblock %}

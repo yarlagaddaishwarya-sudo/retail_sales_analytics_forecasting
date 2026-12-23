@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Upload Dataset{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div>
+    <h1 class="page-title">Upload Sales Dataset</h1>
+    <p class="page-subtitle">Upload a historical online retail (e-commerce) sales CSV file. Pandas automatically validates columns, removes duplicates, and handles missing values.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('download_sample') }}" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-download me-1"></i> Download Sample CSV
+    </a>
+    {% if not is_sample %}
+      <form action="{{ url_for('reset_to_sample') }}" method="POST" class="d-inline">
+        <button type="submit" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-counterclockwise me-1"></i> Use Sample Dataset
+        </button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <!-- Upload Form -->
+  <div class="col-lg-6">
+    <div class="content-card h-100">
+      <h2 class="h6 fw-bold mb-3">Upload New CSV File</h2>
+      <form action="{{ url_for('upload_dataset') }}" method="POST" enctype="multipart/form-data">
+        <div class="mb-3">
+          <label for="sales_file" class="form-label fw-medium">Select CSV file (max 5 MB)</label>
+          <input class="form-control" type="file" id="sales_file" name="sales_file" accept=".csv" required>
+        </div>
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-cloud-arrow-up me-1"></i> Upload &amp; Validate Dataset
+        </button>
+      </form>
+
+      <div class="mt-4">
+        <div class="small fw-semibold text-muted text-uppercase mb-2">Required Columns</div>
+        <div class="d-flex flex-wrap gap-1">
+          {% for col in required_columns %}
+            <span class="badge badge-soft-blue px-2 py-1">{{ col }}</span>
+          {% endfor %}
+        </div>
+        <p class="small text-muted mt-2 mb-0">
+          Tip: If <code>Total_Sales</code> has blank cells, it is automatically calculated as <code>Quantity_Sold &times; Unit_Price</code>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dataset Info & Cleaning Report -->
+  <div class="col-lg-6">
+    <div class="content-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Active Dataset Summary</h2>
+        <span class="badge {% if is_sample %}badge-soft-blue{% else %}badge-soft-green{% endif %}">
+          {{ source_label }}
+        </span>
+      </div>
+
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-sm-4">
+          <div class="p-2 bg-light rounded">
+            <div class="small text-muted">Clean Rows</div>
+            <div class="fw-bold fs-6">{{ report.rows_after }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-sm-4">
+          <div class="p-2 bg-light rounded">
+            <div class="small text-muted">Products</div>
+            <div class="fw-bold fs-6">{{ report.num_products }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-sm-4">
+          <div class="p-2 bg-light rounded">
+            <div class="small text-muted">Weeks</div>
+            <div class="fw-bold fs-6">{{ report.num_weeks }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-sm-4">
+          <div class="p-2 bg-light rounded">
+            <div class="small text-muted">Missing Fixed</div>
+            <div class="fw-bold fs-6 text-primary">{{ report.total_missing_before }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-sm-4">
+          <div class="p-2 bg-light rounded">
+            <div class="small text-muted">Duplicates Removed</div>
+            <div class="fw-bold fs-6 text-warning">{{ report.duplicates_removed }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-sm-4">
+          <div class="p-2 bg-light rounded">
+            <div class="small text-muted">Invalid Dates</div>
+            <div class="fw-bold fs-6">{{ report.invalid_dates_dropped }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="small text-muted">
+        <strong>Date Range:</strong> {{ report.date_min }} to {{ report.date_max }}<br>
+        <strong>Total Revenue:</strong> ${{ "{:,.2f}".format(report.total_sales) }}
+        &nbsp;|&nbsp;
+        <strong>Total Units:</strong> {{ "{:,}".format(report.total_units) }}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Preview Table -->
+<div class="content-card">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h6 fw-bold mb-0">Dataset Preview (First 15 Clean Rows)</h2>
+    <span class="small text-muted">Showing {{ preview_rows | length }} of {{ report.rows_after }} rows</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm mb-0">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Product ID</th>
+          <th>Product Name</th>
+          <th class="text-end">Quantity Sold</th>
+          <th class="text-end">Unit Price</th>
+          <th class="text-end">Total Sales</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in preview_rows %}
+          <tr>
+            <td>{{ row.Date }}</td>
+            <td><span class="badge bg-light text-dark border">{{ row.Product_ID }}</span></td>
+            <td>{{ row.Product_Name }}</td>
+            <td class="text-end">{{ row.Quantity_Sold }}</td>
+            <td class="text-end">${{ "{:,.2f}".format(row.Unit_Price) }}</td>
+            <td class="text-end fw-semibold">${{ "{:,.2f}".format(row.Total_Sales) }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

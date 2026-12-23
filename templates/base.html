@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Retail Forecast{% endblock %} | Retail Sales Analytics</title>
+
+  <!-- Bootstrap 5 CSS -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+    integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+    crossorigin="anonymous"
+  >
+  <!-- Bootstrap Icons -->
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+  >
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+  <!-- Mobile Header -->
+  <div class="mobile-topbar">
+    <div class="d-flex align-items-center gap-2">
+      <i class="bi bi-graph-up-arrow text-primary fs-5"></i>
+      <span class="fw-bold">Retail Forecast</span>
+    </div>
+    <button
+      class="btn btn-sm btn-outline-secondary"
+      type="button"
+      data-bs-toggle="collapse"
+      data-bs-target="#sidebarMenu"
+      aria-controls="sidebarMenu"
+      aria-expanded="false"
+      aria-label="Toggle navigation"
+    >
+      <i class="bi bi-list fs-5"></i>
+    </button>
+  </div>
+
+  <div class="app-wrapper">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar collapse d-lg-flex" id="sidebarMenu">
+      <div class="sidebar-brand">
+        <div class="d-flex align-items-center gap-2">
+          <span class="brand-icon"><i class="bi bi-graph-up-arrow"></i></span>
+          <div>
+            <div class="fw-bold lh-sm">RetailForecast</div>
+            <div class="text-muted small">Online Retail Analytics</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav nav flex-column">
+        <a class="nav-link {% if active_page == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}">
+          <i class="bi bi-speedometer2"></i>
+          <span>Dashboard</span>
+        </a>
+        <a class="nav-link {% if active_page == 'upload' %}active{% endif %}" href="{{ url_for('upload_dataset') }}">
+          <i class="bi bi-cloud-arrow-up"></i>
+          <span>Upload Dataset</span>
+        </a>
+        <a class="nav-link {% if active_page == 'analytics' %}active{% endif %}" href="{{ url_for('sales_analytics') }}">
+          <i class="bi bi-bar-chart-line"></i>
+          <span>Sales Analytics</span>
+        </a>
+        <a class="nav-link {% if active_page == 'forecasting' %}active{% endif %}" href="{{ url_for('forecasting') }}">
+          <i class="bi bi-activity"></i>
+          <span>Demand Forecasting</span>
+        </a>
+        <a class="nav-link {% if active_page == 'accuracy' %}active{% endif %}" href="{{ url_for('forecast_accuracy') }}">
+          <i class="bi bi-bullseye"></i>
+          <span>Forecast Accuracy</span>
+        </a>
+        <a class="nav-link {% if active_page == 'forecast_comparison' %}active{% endif %}" href="{{ url_for('forecast_comparison') }}">
+          <i class="bi bi-intersect"></i>
+          <span>Forecast Comparison</span>
+        </a>
+        <a class="nav-link {% if active_page == 'inventory' %}active{% endif %}" href="{{ url_for('inventory_insights') }}">
+          <i class="bi bi-box-seam"></i>
+          <span>Inventory Insights</span>
+        </a>
+        <a class="nav-link {% if active_page == 'inventory_management' %}active{% endif %}" href="{{ url_for('inventory_management') }}">
+          <i class="bi bi-clipboard-check"></i>
+          <span>Inventory Management</span>
+        </a>
+        <a class="nav-link {% if active_page == 'aws_status' %}active{% endif %}" href="{{ url_for('aws_status') }}">
+          <i class="bi bi-cloud-check"></i>
+          <span>AWS Storage Status</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="mb-2">
+          <div class="text-uppercase fw-semibold" style="font-size: 0.7rem; letter-spacing: 0.04em;">Active Dataset</div>
+          <div class="text-dark fw-medium text-truncate" title="{{ active_dataset_name }}">
+            <i class="bi bi-file-earmark-spreadsheet text-success"></i> {{ active_dataset_name }}
+          </div>
+          {% if is_sample_dataset %}
+            <span class="badge badge-soft-blue mt-1">Sample Data</span>
+          {% else %}
+            <span class="badge badge-soft-green mt-1">Uploaded CSV</span>
+          {% endif %}
+        </div>
+        <div class="pt-2 border-top">
+          <div class="text-uppercase fw-semibold" style="font-size: 0.7rem; letter-spacing: 0.04em;">Storage Mode</div>
+          {% if storage_mode == 'aws' %}
+            <span class="badge badge-soft-green mt-1"><i class="bi bi-cloud-fill"></i> AWS Live Mode</span>
+          {% else %}
+            <span class="badge badge-soft-blue mt-1"><i class="bi bi-hdd"></i> Local / Mock Mode</span>
+          {% endif %}
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Page Content -->
+    <main class="main-content">
+      <!-- Flash Messages -->
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="mb-3">
+            {% for category, message in messages %}
+              <div class="alert alert-{{ category }} alert-dismissible fade show py-2 px-3" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <!-- Bootstrap 5 JS -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+    integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+    crossorigin="anonymous"
+  ></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- Project Chart Helpers -->
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

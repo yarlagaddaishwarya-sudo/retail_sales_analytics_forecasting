@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}AWS Storage Status{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">AWS Storage Status</h1>
+  <p class="page-subtitle">Monitor uploaded e-commerce sales datasets (Amazon S3) and saved demand forecasts (Amazon DynamoDB / Lambda).</p>
+</div>
+
+<!-- Mode Banner -->
+<div class="content-card mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <h2 class="h6 fw-bold mb-1">
+        Current Storage Mode:
+        {% if aws_config.storage_mode == 'aws' %}
+          <span class="badge badge-soft-green ms-1"><i class="bi bi-cloud-fill me-1"></i> AWS Live Mode</span>
+        {% else %}
+          <span class="badge badge-soft-blue ms-1"><i class="bi bi-hdd me-1"></i> Local / Mock Mode</span>
+        {% endif %}
+      </h2>
+      <p class="small text-muted mb-0">
+        {% if aws_config.storage_mode == 'aws' %}
+          Connected via Boto3 using environment variables or an attached EC2 IAM Role.
+        {% else %}
+          The app is running locally without requiring AWS credentials. Uploaded CSVs are tracked in <code>uploads/</code> and saved forecasts are stored in <code>data/local_forecasts.json</code>.
+        {% endif %}
+      </p>
+    </div>
+    <span class="badge bg-light text-dark border px-3 py-2">Region: {{ aws_config.aws_region }}</span>
+  </div>
+</div>
+
+<!-- Service Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="kpi-card kpi-accent-blue">
+      <div class="kpi-label">Amazon S3 (CSV Datasets)</div>
+      <div class="fw-bold mb-1">{{ aws_config.s3_bucket }}</div>
+      <div class="small {% if s3_status.connected %}text-success{% else %}text-danger{% endif %}">
+        <i class="bi {% if s3_status.connected %}bi-check-circle-fill{% else %}bi-exclamation-triangle-fill{% endif %} me-1"></i>
+        {{ s3_status.message }}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card kpi-accent-green">
+      <div class="kpi-label">Amazon DynamoDB (Forecasts)</div>
+      <div class="fw-bold mb-1">{{ aws_config.dynamodb_table }}</div>
+      <div class="small {% if dynamodb_status.connected %}text-success{% else %}text-danger{% endif %}">
+        <i class="bi {% if dynamodb_status.connected %}bi-check-circle-fill{% else %}bi-exclamation-triangle-fill{% endif %} me-1"></i>
+        {{ dynamodb_status.message }}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card kpi-accent-amber">
+      <div class="kpi-label">AWS Lambda &amp; IAM</div>
+      <div class="fw-bold mb-1">{{ aws_config.lambda_function }}</div>
+      <div class="small text-muted">
+        Use Lambda: <strong>{{ "Enabled" if aws_config.use_lambda else "Disabled (Direct DynamoDB)" }}</strong><br>
+        Env Credentials Set: <strong>{{ "Yes" if aws_config.credentials_in_env else "No (Use IAM Role / Local Mode)" }}</strong>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Stored CSV Files Table -->
+<div class="content-card mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h6 fw-bold mb-0">Stored Sales CSV Files (S3 / Local Mock)</h2>
+    <a href="{{ url_for('upload_dataset') }}" class="btn btn-outline-primary btn-sm">Upload CSV</a>
+  </div>
+  {% if s3_status.files %}
+    <div class="table-responsive">
+      <table class="table table-hover table-sm mb-0">
+        <thead>
+          <tr>
+            <th>Storage</th>
+            <th>Object Key</th>
+            <th class="text-end">Size</th>
+            <th>Uploaded At</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in s3_status.files %}
+            <tr>
+              <td><span class="badge badge-soft-blue">{{ f.storage }}</span></td>
+              <td><code>{{ f.key }}</code></td>
+              <td class="text-end">{{ "{:,}".format(f.size_bytes) }} B</td>
+              <td class="small text-muted">{{ f.uploaded_at }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="text-muted small py-3">No CSV uploads recorded yet. Upload a dataset on the <a href="{{ url_for('upload_dataset') }}">Upload Dataset</a> page to test S3/mock storage.</div>
+  {% endif %}
+</div>
+
+<!-- Saved Forecasts Table -->
+<div class="content-card mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h6 fw-bold mb-0">Saved Demand Forecasts (DynamoDB / Local Mock)</h2>
+    <a href="{{ url_for('forecasting') }}" class="btn btn-outline-success btn-sm">Create Forecast</a>
+  </div>
+  {% if dynamodb_status.forecasts %}
+    <div class="table-responsive">
+      <table class="table table-hover table-sm mb-0">
+        <thead>
+          <tr>
+            <th>Product ID</th>
+            <th>Product Name</th>
+            <th>Forecast Date</th>
+            <th>Method</th>
+            <th class="text-end">Predicted Qty</th>
+            <th>Created At</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in dynamodb_status.forecasts %}
+            <tr>
+              <td><span class="badge bg-light text-dark border">{{ f.product_id }}</span></td>
+              <td class="fw-medium">{{ f.product_name }}</td>
+              <td>{{ f.forecast_date }}</td>
+              <td><span class="badge {% if f.forecast_method == 'WMA' %}badge-soft-green{% else %}badge-soft-blue{% endif %}">{{ f.forecast_method }}</span></td>
+              <td class="text-end fw-semibold">{{ f.predicted_quantity }}</td>
+              <td class="small text-muted">{{ f.created_at }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="text-muted small py-3">No forecasts saved yet. Open <a href="{{ url_for('forecasting') }}">Demand Forecasting</a> and click <strong>Save SMA Forecast</strong> or <strong>Save WMA Forecast</strong>.</div>
+  {% endif %}
+</div>
+
+<!-- Quick Enable Guide -->
+<div class="content-card">
+  <h2 class="h6 fw-bold mb-2">How to Enable Real AWS Integration Later</h2>
+  <ol class="small text-muted mb-2">
+    <li>Create an S3 bucket and a DynamoDB table (partition key: <code>forecast_id</code>, String).</li>
+    <li>(Optional) Deploy <code>aws/lambda_function.py</code> to AWS Lambda with an IAM role allowing <code>dynamodb:PutItem</code>.</li>
+    <li>Copy <code>.env.example</code> to <code>.env</code> and set <code>STORAGE_MODE=aws</code>, <code>S3_BUCKET_NAME</code>, and <code>DYNAMODB_TABLE_NAME</code>.</li>
+    <li>On EC2, attach an IAM Role with minimal S3/DynamoDB/Lambda permissions instead of storing access keys.</li>
+  </ol>
+  <p class="small text-muted mb-0">See <code>README.md</code> for the complete step-by-step AWS setup guide and IAM policy examples.</p>
+</div>
+{% endblock %}

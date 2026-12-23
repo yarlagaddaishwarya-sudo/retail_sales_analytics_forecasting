@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+venv/
+.venv/
+*.pem
+*.key
+*.zip
+*.log
+.aws/
+uploads/*
+!uploads/.gitkeep
+data/mock_*
+data/*forecast*.json

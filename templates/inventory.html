@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Inventory Insights{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div>
+    <h1 class="page-title">Inventory Insights</h1>
+    <p class="page-subtitle">Simple e-commerce restocking alerts and demand-based recommendations using WMA next-week forecasts.</p>
+  </div>
+  <form method="GET" action="{{ url_for('inventory_insights') }}" class="d-flex align-items-center gap-2">
+    <label for="window" class="small fw-medium text-muted text-nowrap">Window:</label>
+    <select class="form-select form-select-sm" id="window" name="window" onchange="this.form.submit()" style="width: auto;">
+      {% for w in window_options %}
+        <option value="{{ w }}" {% if w == window %}selected{% endif %}>{{ w }} weeks</option>
+      {% endfor %}
+    </select>
+  </form>
+</div>
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-red">
+      <div class="kpi-label">Restock Needed</div>
+      <div class="kpi-value">{{ insights.summary.restock_count }}</div>
+      <div class="kpi-note">Predicted demand rising &gt;8% above avg</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-green">
+      <div class="kpi-label">Increasing Demand</div>
+      <div class="kpi-value">{{ insights.summary.increasing_count }}</div>
+      <div class="kpi-note">Forecast &gt;5% above weekly average</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-amber">
+      <div class="kpi-label">Decreasing Demand</div>
+      <div class="kpi-value">{{ insights.summary.decreasing_count }}</div>
+      <div class="kpi-note">Forecast &lt;5% below weekly average</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-blue">
+      <div class="kpi-label">Stable Demand</div>
+      <div class="kpi-value">{{ insights.summary.stable_count }}</div>
+      <div class="kpi-note">Within &plusmn;5% of weekly average</div>
+    </div>
+  </div>
+</div>
+
+<!-- Highlighted Increasing vs Decreasing Lists -->
+<div class="row g-3 mb-4">
+  <div class="col-md-6">
+    <div class="content-card h-100">
+      <h2 class="h6 fw-bold text-success mb-3">
+        <i class="bi bi-arrow-up-right-circle me-1"></i> Potentially Increasing Demand
+      </h2>
+      {% if insights.increasing_items %}
+        <ul class="list-group list-group-flush">
+          {% for item in insights.increasing_items %}
+            <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+              <div>
+                <div class="fw-medium">{{ item.product_name }}</div>
+                <small class="text-muted">Avg {{ item.historical_avg }} &rarr; Forecast {{ item.predicted_wma }} units</small>
+              </div>
+              <span class="badge badge-soft-green">+{{ item.pct_change }}%</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="small text-muted mb-0">No products show sharply increasing demand right now.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="content-card h-100">
+      <h2 class="h6 fw-bold text-warning mb-3">
+        <i class="bi bi-arrow-down-right-circle me-1"></i> Potentially Decreasing Demand
+      </h2>
+      {% if insights.decreasing_items %}
+        <ul class="list-group list-group-flush">
+          {% for item in insights.decreasing_items %}
+            <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+              <div>
+                <div class="fw-medium">{{ item.product_name }}</div>
+                <small class="text-muted">Avg {{ item.historical_avg }} &rarr; Forecast {{ item.predicted_wma }} units</small>
+              </div>
+              <span class="badge badge-soft-amber">{{ item.pct_change }}%</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="small text-muted mb-0">No products show decreasing demand right now.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Full Recommendations Table -->
+<div class="content-card">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h2 class="h6 fw-bold mb-0">Simple Inventory Recommendations</h2>
+      <small class="text-muted">Recommended target = Predicted WMA Demand &times; 1.20 (simple 20% safety buffer)</small>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th class="text-end">Hist. Avg</th>
+          <th class="text-end">Predicted (WMA)</th>
+          <th class="text-end">Change</th>
+          <th class="text-center">Demand Trend</th>
+          <th class="text-center">Status</th>
+          <th class="text-end">Suggested Stock</th>
+          <th>Recommendation</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in insights['items'] %}
+          <tr>
+            <td>
+              <div class="fw-medium">{{ item.product_name }}</div>
+              <small class="text-muted">{{ item.product_id }}</small>
+            </td>
+            <td class="text-end">{{ item.historical_avg }}</td>
+            <td class="text-end fw-semibold">{{ item.predicted_wma }}</td>
+            <td class="text-end">
+              {% if item.pct_change > 0 %}+{% endif %}{{ item.pct_change }}%
+            </td>
+            <td class="text-center">
+              <span class="badge bg-{{ item.trend_badge }}-subtle text-{{ item.trend_badge }}">{{ item.trend }}</span>
+            </td>
+            <td class="text-center">
+              <span class="badge bg-{{ item.status_badge }}-subtle text-{{ item.status_badge }}">{{ item.status }}</span>
+            </td>
+            <td class="text-end fw-bold">{{ item.recommended_stock }}</td>
+            <td class="small text-muted" style="min-width: 240px;">{{ item.recommendation }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

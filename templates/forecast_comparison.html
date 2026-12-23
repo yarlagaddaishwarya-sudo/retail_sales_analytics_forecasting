@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}Forecast Comparison{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Actual vs Predicted Sales Comparison</h1>
+  <p class="page-subtitle">Fair historical comparison of weekly actual sales against one-step-ahead SMA and WMA predictions.</p>
+</div>
+
+<!-- Controls -->
+<div class="content-card mb-4">
+  <form method="GET" action="{{ url_for('forecast_comparison') }}" class="row g-3 align-items-end">
+    <div class="col-md-5">
+      <label for="product_id" class="form-label fw-medium">Select Product</label>
+      <select class="form-select" id="product_id" name="product_id">
+        {% for p in products %}
+          <option value="{{ p.product_id }}" {% if p.product_id == selected_product_id %}selected{% endif %}>
+            {{ p.product_id }} &mdash; {{ p.product_name }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label for="window" class="form-label fw-medium">Moving-Average Window (Weeks)</label>
+      <select class="form-select" id="window" name="window">
+        {% for w in window_options %}
+          <option value="{{ w }}" {% if w == window %}selected{% endif %}>{{ w }} weeks</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <button type="submit" class="btn btn-primary w-100">
+        <i class="bi bi-graph-up me-1"></i> Compare Forecasts
+      </button>
+    </div>
+  </form>
+  {% if result.effective_window != result.requested_window %}
+    <div class="alert alert-info py-2 px-3 mt-3 mb-0 small">
+      Note: Window was automatically adjusted to <strong>{{ result.effective_window }} weeks</strong> based on available history ({{ result.weeks_count }} weeks).
+    </div>
+  {% endif %}
+</div>
+
+<!-- Summary Metric Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-blue">
+      <div class="kpi-label">SMA MAE</div>
+      <div class="kpi-value">{{ result.metrics.sma_mae }} <span class="fs-6 fw-normal text-muted">units</span></div>
+      <div class="kpi-note">MAPE: {{ result.metrics.sma_mape }}%</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-green">
+      <div class="kpi-label">WMA MAE</div>
+      <div class="kpi-value">{{ result.metrics.wma_mae }} <span class="fs-6 fw-normal text-muted">units</span></div>
+      <div class="kpi-note">MAPE: {{ result.metrics.wma_mape }}%</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-amber">
+      <div class="kpi-label">Matched Weeks</div>
+      <div class="kpi-value">{{ comparison_rows | length }}</div>
+      <div class="kpi-note">First {{ result.effective_window }} warm-up weeks &amp; next week excluded</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card {% if better_by_mae == 'WMA' %}kpi-accent-green{% elif better_by_mae == 'SMA' %}kpi-accent-blue{% else %}kpi-accent-amber{% endif %}">
+      <div class="kpi-label">Better Method (Lower MAE)</div>
+      <div class="kpi-value">
+        {% if better_by_mae == 'Tie' %}
+          Tie
+        {% else %}
+          {{ better_by_mae }}
+        {% endif %}
+      </div>
+      <div class="kpi-note">{{ performance_note }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Line Chart (Historical Matched Weeks Only) -->
+<div class="content-card mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="h6 fw-bold mb-0">{{ selected_product_name }} &mdash; Actual vs. SMA vs. WMA (Matched Historical Weeks)</h2>
+      <small class="text-muted">Only weeks with both actual sales and one-step-ahead predictions are plotted for a fair comparison.</small>
+    </div>
+    <span class="badge badge-soft-blue">Window: {{ result.effective_window }} Weeks</span>
+  </div>
+  <div class="chart-container-lg">
+    <canvas id="comparisonLineChart"></canvas>
+  </div>
+</div>
+
+<!-- Detailed Comparison Table -->
+<div class="content-card mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="h6 fw-bold mb-0">Week-by-Week Error Comparison</h2>
+      <small class="text-muted">Absolute Diff = |Actual &minus; Predicted| &nbsp;|&nbsp; % Error = (|Actual &minus; Predicted| / Actual) &times; 100</small>
+    </div>
+    {% if zero_actual_count > 0 %}
+      <span class="badge badge-soft-amber">{{ zero_actual_count }} zero-sales week(s): % error shown as N/A</span>
+    {% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Week</th>
+          <th class="text-end">Actual Sales</th>
+          <th class="text-end">SMA Pred</th>
+          <th class="text-end">SMA Abs Diff</th>
+          <th class="text-end">SMA % Error</th>
+          <th class="text-end">WMA Pred</th>
+          <th class="text-end">WMA Abs Diff</th>
+          <th class="text-end">WMA % Error</th>
+          <th class="text-center">Closer</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in comparison_rows %}
+          <tr>
+            <td class="fw-medium">{{ row.week_label }}</td>
+            <td class="text-end fw-semibold">{{ row.actual }}</td>
+            <td class="text-end text-primary">{{ row.sma_predicted }}</td>
+            <td class="text-end">{{ row.sma_abs_error }}</td>
+            <td class="text-end">
+              {% if row.sma_pct_error is not none %}
+                {{ row.sma_pct_error }}%
+              {% else %}
+                <span class="text-muted" title="Actual sales were 0; division by zero skipped">N/A</span>
+              {% endif %}
+            </td>
+            <td class="text-end text-success">{{ row.wma_predicted }}</td>
+            <td class="text-end">{{ row.wma_abs_error }}</td>
+            <td class="text-end">
+              {% if row.wma_pct_error is not none %}
+                {{ row.wma_pct_error }}%
+              {% else %}
+                <span class="text-muted" title="Actual sales were 0; division by zero skipped">N/A</span>
+              {% endif %}
+            </td>
+            <td class="text-center">
+              {% if row.closer_method == 'WMA' %}
+                <span class="badge badge-soft-green">WMA</span>
+              {% elif row.closer_method == 'SMA' %}
+                <span class="badge badge-soft-blue">SMA</span>
+              {% else %}
+                <span class="badge bg-light text-dark border">Tie</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Fair Comparison Note -->
+<div class="content-card">
+  <h2 class="h6 fw-bold mb-2"><i class="bi bi-info-circle text-primary me-1"></i> Why Is Next Week Excluded?</h2>
+  <p class="small text-muted mb-0">
+    Each row above compares a historical week's <strong>actual sales</strong> against the <strong>one-step-ahead prediction</strong> made using only the previous {{ result.effective_window }} weeks.
+    The upcoming forecast for <strong>{{ result.next_week_date }}</strong> is excluded here because actual sales for that week are not yet available.
+    When actual sales are <strong>0</strong>, percentage error is shown as <strong>N/A</strong> to avoid division by zero.
+  </p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  renderForecastComparisonChart(
+    "comparisonLineChart",
+    {{ comparison_chart.labels | tojson }},
+    {{ comparison_chart.actual | tojson }},
+    {{ comparison_chart.sma | tojson }},
+    {{ comparison_chart.wma | tojson }}
+  );
+</script>
+{% endblock %}

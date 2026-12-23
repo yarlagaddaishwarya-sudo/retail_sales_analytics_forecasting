@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Inventory Management{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div>
+    <h1 class="page-title">Inventory Management</h1>
+    <p class="page-subtitle">Enter current online store stock and minimum stock levels to compare against SMA/WMA next-week demand forecasts.</p>
+  </div>
+  <span class="badge badge-soft-blue px-3 py-2">
+    <i class="bi bi-hdd me-1"></i> Saved locally in <code>data/{{ inventory.storage_file }}</code>
+  </span>
+</div>
+
+<!-- Forecast Comparison Controls -->
+<div class="content-card mb-4">
+  <form method="GET" action="{{ url_for('inventory_management') }}" class="row g-3 align-items-end">
+    <div class="col-md-4">
+      <label for="method" class="form-label fw-medium">Compare Stock Against</label>
+      <select class="form-select" id="method" name="method">
+        <option value="WMA" {% if method == 'WMA' %}selected{% endif %}>WMA (Weighted Moving Average)</option>
+        <option value="SMA" {% if method == 'SMA' %}selected{% endif %}>SMA (Simple Moving Average)</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label for="window" class="form-label fw-medium">Moving-Average Window</label>
+      <select class="form-select" id="window" name="window">
+        {% for w in window_options %}
+          <option value="{{ w }}" {% if w == window %}selected{% endif %}>{{ w }} weeks</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <button type="submit" class="btn btn-primary w-100">
+        <i class="bi bi-arrow-repeat me-1"></i> Update Forecast Comparison
+      </button>
+    </div>
+  </form>
+</div>
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-blue">
+      <div class="kpi-label">Total Products</div>
+      <div class="kpi-value">{{ inventory.summary.total_products }}</div>
+      <div class="kpi-note">{{ inventory.summary.total_current_stock }} total units on hand</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-green">
+      <div class="kpi-label">Sufficient Stock</div>
+      <div class="kpi-value">{{ inventory.summary.sufficient_count }}</div>
+      <div class="kpi-note">Comfortably above demand &amp; minimum</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-amber">
+      <div class="kpi-label">Low Stock Products</div>
+      <div class="kpi-value">{{ inventory.summary.low_stock_count }}</div>
+      <div class="kpi-note">Within 20% buffer of demand or min</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card kpi-accent-red">
+      <div class="kpi-label">Restock Alerts</div>
+      <div class="kpi-value">{{ inventory.summary.restock_count }}</div>
+      <div class="kpi-note">{{ inventory.summary.total_recommended_order }} total units recommended</div>
+    </div>
+  </div>
+</div>
+
+<!-- Editable Stock Table -->
+<div class="content-card mb-4">
+  <form method="POST" action="{{ url_for('update_inventory_stock') }}">
+    <input type="hidden" name="window" value="{{ window }}">
+    <input type="hidden" name="method" value="{{ method }}">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h2 class="h6 fw-bold mb-0">Stock Levels vs. Next-Week Forecast ({{ method }})</h2>
+        <small class="text-muted">Edit any product's stock or minimum level and click <strong>Save</strong> or <strong>Save All Changes</strong>.</small>
+      </div>
+      <button type="submit" name="action" value="save_all" class="btn btn-success btn-sm">
+        <i class="bi bi-check2-all me-1"></i> Save All Changes
+      </button>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Product Name</th>
+            <th style="width: 135px;">Current Stock</th>
+            <th style="width: 145px;">Min Stock Level</th>
+            <th class="text-end">Predicted ({{ method }})</th>
+            <th class="text-end">Other Forecast</th>
+            <th class="text-center">Stock Status</th>
+            <th class="text-end">Recommended Add Qty</th>
+            <th class="text-center">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in inventory.rows %}
+            <tr>
+              <td>
+                <input type="hidden" name="product_ids" value="{{ row.product_id }}">
+                <input type="hidden" name="product_name_{{ row.product_id }}" value="{{ row.product_name }}">
+                <div class="fw-medium">{{ row.product_name }}</div>
+                <div class="small text-muted">
+                  {{ row.product_id }}
+                  {% if row.is_saved %}
+                    &middot; <span class="text-success" title="Updated {{ row.updated_at }}">Saved</span>
+                  {% else %}
+                    &middot; <span class="text-muted">Default</span>
+                  {% endif %}
+                </div>
+              </td>
+              <td>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  class="form-control form-control-sm"
+                  name="current_stock_{{ row.product_id }}"
+                  value="{{ row.current_stock }}"
+                  required
+                >
+              </td>
+              <td>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  class="form-control form-control-sm"
+                  name="min_stock_{{ row.product_id }}"
+                  value="{{ row.min_stock_level }}"
+                  required
+                >
+              </td>
+              <td class="text-end fw-semibold text-primary">
+                {{ row.predicted_demand }}
+                <div class="small text-muted fw-normal">{{ row.next_week_date }}</div>
+              </td>
+              <td class="text-end small text-muted">
+                {% if method == 'WMA' %}
+                  SMA: {{ row.sma_demand }}
+                {% else %}
+                  WMA: {{ row.wma_demand }}
+                {% endif %}
+              </td>
+              <td class="text-center">
+                <span class="badge {{ row.badge_class }} px-2 py-1">{{ row.status }}</span>
+              </td>
+              <td class="text-end fw-bold {% if row.recommended_qty > 0 %}text-danger{% else %}text-success{% endif %}">
+                {% if row.recommended_qty > 0 %}
+                  +{{ row.recommended_qty }} units
+                {% else %}
+                  0 units
+                {% endif %}
+              </td>
+              <td class="text-center">
+                <button
+                  type="submit"
+                  name="save_single"
+                  value="{{ row.product_id }}"
+                  class="btn btn-outline-primary btn-sm"
+                >
+                  Save
+                </button>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+</div>
+
+<!-- Chart + Status Rule Explanation -->
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="content-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Current Stock vs. Predicted Demand ({{ method }})</h2>
+          <small class="text-muted">Quickly spot products where stock is below next week's expected demand</small>
+        </div>
+      </div>
+      <div class="chart-container">
+        <canvas id="inventoryComparisonChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="content-card h-100">
+      <h2 class="h6 fw-bold mb-3">How Stock Status Is Determined</h2>
+      <div class="mb-3">
+        <span class="badge badge-soft-red mb-1">Restock Required</span>
+        <p class="small text-muted mb-0">Current stock is less than predicted next-week demand or below the minimum stock level. Recommended quantity covers the exact shortfall.</p>
+      </div>
+      <div class="mb-3">
+        <span class="badge badge-soft-amber mb-1">Low Stock</span>
+        <p class="small text-muted mb-0">Current stock meets demand and minimum, but is within a 20% buffer. Recommended quantity suggests topping up to that 20% buffer.</p>
+      </div>
+      <div>
+        <span class="badge badge-soft-green mb-1">Sufficient Stock</span>
+        <p class="small text-muted mb-0">Current stock is comfortably above both predicted demand and the minimum stock level (+20% buffer). No additional order needed.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const stockCtx = document.getElementById("inventoryComparisonChart");
+  if (stockCtx) {
+    new Chart(stockCtx, {
+      type: "bar",
+      data: {
+        labels: {{ inventory.chart.labels | tojson }},
+        datasets: [
+          {
+            label: "Current Stock",
+            data: {{ inventory.chart.current_stock | tojson }},
+            backgroundColor: "#2563eb",
+            borderRadius: 5,
+          },
+          {
+            label: "Predicted Demand ({{ method }})",
+            data: {{ inventory.chart.predicted_demand | tojson }},
+            backgroundColor: "#10b981",
+            borderRadius: 5,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: true, position: "top" },
+        },
+        scales: {
+          x: { grid: { display: false } },
+          y: {
+            beginAtZero: true,
+            title: { display: true, text: "Units" },
+            grid: { color: "#eef2f7" },
+          },
+        },
+      },
+    });
+  }
+</script>
+{% endblock %}
